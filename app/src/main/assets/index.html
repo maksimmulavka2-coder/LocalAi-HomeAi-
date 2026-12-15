@@ -72,7 +72,7 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 <section id="reminders" class="page">
 <h2>WhatsApp — напоминания</h2>
 <div class="panel">HomelAI сохранит напоминание на телефоне. В указанное время появится уведомление и откроется WhatsApp с подготовленным текстом. Для безопасности сообщение отправляется только после твоего нажатия в WhatsApp.</div>
-<div class="card"><label>Номер получателя (международный формат, только цифры)</label><input id="waPhone" inputmode="numeric" placeholder="Например, 77001234567"></div>
+<div class="card"><label>Номер получателя (международный формат, только цифры)</label><input id="waPhone" type="tel" inputmode="tel" autocomplete="tel" value="+7" placeholder="+7XXXXXXXXXX"></div>
 <div class="card"><label>Текст сообщения</label><textarea id="waMessage">Я в школе.</textarea></div>
 <div class="row"><label>Часы <input id="waHour" type="number" min="0" max="23" value="8" style="width:76px"></label><label>Минуты <input id="waMinute" type="number" min="0" max="59" value="40" style="width:76px"></label></div>
 <button class="primary" onclick="scheduleWhatsApp()">Создать напоминание</button>
