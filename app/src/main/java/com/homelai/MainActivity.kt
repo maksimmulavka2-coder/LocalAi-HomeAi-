@@ -201,6 +201,45 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun cloudGenerate(prompt: String): String {
+        val base = prefs.getString("cloud_base", "")?.trim().orEmpty().trimEnd('/')
+        val key = prefs.getString("cloud_key", "")?.trim().orEmpty()
+        val model = prefs.getString("cloud_model", "")?.trim().orEmpty()
+        if (base.isBlank() || model.isBlank()) throw IllegalStateException("Укажи адрес API и модель в Настройках.")
+        if (!base.startsWith("https://")) throw IllegalArgumentException("Для API используй HTTPS.")
+        val endpoint = if (base.endsWith("/v1")) "$base/chat/completions" else "$base/v1/chat/completions"
+        val body = JSONObject().put("model", model).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt))).put("temperature", 0.7).put("max_tokens", 700)
+        val conn = URL(endpoint).openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"; conn.connectTimeout = 20000; conn.readTimeout = 90000; conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            if (key.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $key")
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("API HTTP $code: ${raw.take(250)}")
+            val answer = JSONObject(raw).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+            if (answer.isBlank()) throw IllegalStateException("Облачный API вернул пустой ответ.")
+            return answer
+        } finally { conn.disconnect() }
+    }
+    private fun localGenerate(prompt: String): String = synchronized(nativeLock) {
+        val active = prefs.getString("active_model", "") ?: ""
+        if (active.isBlank()) return@synchronized "Локальная модель не выбрана. Открой «Модели» и выбери GGUF."
+        val file = File(modelsDir(), active)
+        if (!file.exists()) return@synchronized "Файл локальной модели не найден. Выбери GGUF заново."
+        try {
+            if (!nativeReady) { val result = loadNativeModel(file); if (!nativeReady) return@synchronized result }
+            nativeGenerate(prompt, 192).ifBlank { "Модель не вернула ответ." }
+        } catch (e: Exception) { "Ошибка локальной модели: ${e.message ?: "неизвестно"}" }
+    }
+    private fun hybridGenerate(prompt: String): String {
+        val mode = prefs.getString("ai_mode", "auto") ?: "auto"
+        if (mode == "offline") return localGenerate(prompt)
+        if (mode == "online") return try { cloudGenerate(prompt) } catch (e: Exception) { "Ошибка облачного ИИ: ${e.message ?: "неизвестно"}. Попробуй Auto или Offline." }
+        return try { cloudGenerate(prompt) } catch (_: Exception) { localGenerate(prompt) }
+    }
     private fun modelsDir(): File = File(filesDir, "models").apply { mkdirs() }
 
     private fun modelFiles(): List<File> =
@@ -297,7 +336,12 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
-        @JavascriptInterface fun appVersion() = "0.8"
+        @JavascriptInterface fun appVersion() = "0.9"
+        @JavascriptInterface fun saveAiConfig(mode: String, base: String, key: String, model: String): String {
+            val safeMode = if (mode in listOf("auto", "offline", "online")) mode else "auto"
+            prefs.edit().putString("ai_mode", safeMode).putString("cloud_base", base.trim()).putString("cloud_key", key.trim()).putString("cloud_model", model.trim()).apply()
+            return "Настройки ИИ сохранены. Режим: $safeMode"
+        }
         @JavascriptInterface fun openBrowser(query: String) { runOnUiThread { openBrowser(query) } }
         @JavascriptInterface fun searchWeb(query: String) { runOnUiThread { openBrowser(query) } }
         @JavascriptInterface fun sendMessage(text: String) {
@@ -311,27 +355,7 @@ class MainActivity : Activity() {
                 return
             }
             Thread {
-                val response = synchronized(nativeLock) {
-                    val active = prefs.getString("active_model", "") ?: ""
-                    if (active.isBlank()) {
-                        "Сначала открой «Модели» и выбери GGUF-файл."
-                    } else {
-                        val file = File(modelsDir(), active)
-                        if (!file.exists()) {
-                            "Файл модели не найден. Выбери GGUF заново."
-                        } else {
-                            try {
-                                if (!nativeReady) {
-                                    val loadResult = loadNativeModel(file)
-                                    if (!nativeReady) return@synchronized loadResult
-                                }
-                                nativeGenerate(clean, 192).ifBlank { "Модель не вернула ответ. Попробуй ещё раз." }
-                            } catch (e: Exception) {
-                                "Ошибка генерации: ${e.message ?: "неизвестно"}"
-                            }
-                        }
-                    }
-                }
+                val response = hybridGenerate(clean)
                 val safeResponse = JSONObject.quote(response)
                 runOnUiThread {
                     appWeb.evaluateJavascript("window.onAssistantReply && window.onAssistantReply($safeResponse)", null)
