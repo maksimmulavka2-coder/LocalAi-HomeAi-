@@ -340,7 +340,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getAiConfig(): String = JSONObject().put("mode", prefs.getString("ai_mode", "auto")).put("base", prefs.getString("cloud_base", "")).put("model", prefs.getString("cloud_model", "")).toString()
         @JavascriptInterface fun saveAiConfig(mode: String, base: String, key: String, model: String): String {
             val safeMode = if (mode in listOf("auto", "offline", "online")) mode else "auto"
-            prefs.edit().putString("ai_mode", safeMode).putString("cloud_base", base.trim()).putString("cloud_key", key.trim()).putString("cloud_model", model.trim()).apply()
+            prefs.edit().putString("ai_mode", safeMode).putString("cloud_base", base.trim()).apply { if (key.isNotBlank()) putString("cloud_key", key.trim()) }.putString("cloud_model", model.trim()).apply()
             return "Настройки ИИ сохранены. Режим: $safeMode"
         }
         @JavascriptInterface fun openBrowser(query: String) { runOnUiThread { openBrowser(query) } }
