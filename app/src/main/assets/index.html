@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#10131b"><title>HomelAI 0.8</title>
+<meta name="theme-color" content="#10131b"><title>HomelAI 0.9</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10131b;color:#eef2ff;font:15px system-ui,sans-serif}
 header{padding:16px;background:#171c28;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2b3447}
@@ -21,7 +21,7 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 </style>
 </head>
 <body>
-<header><div><h1>HomelAI</h1><small>Локальный помощник · версия 0.8</small></div><span class="pill">0.8 Local AI</span></header>
+<header><div><h1>HomelAI</h1><small>Локальный помощник · версия 0.9</small></div><span class="pill">0.9 Hybrid AI</span></header>
 <nav class="tabs">
 <button class="tab active" data-page="chat">Чат</button><button class="tab" data-page="models">Модели</button><button class="tab" data-page="search">Поиск</button><button class="tab" data-page="paint">AI Paint</button><button class="tab" data-page="settings">Настройки</button><button class="tab" data-page="reminders">Напоминания</button><button class="tab" data-page="about">О проекте</button>
 </nav>
@@ -65,8 +65,17 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 <div class="card"><label>Имя помощника</label><input id="assistantName" value="HomelAI"></div>
 <div class="card"><label>Личность и стиль общения</label><textarea id="persona" placeholder="Например: отвечай дружелюбно, объясняй простыми словами..."></textarea></div>
 <div class="card"><label>Локальные заметки / база знаний</label><textarea id="knowledge" placeholder="Добавляй собственные заметки, которые хочешь хранить в приложении."></textarea></div>
+<div class="card">
+<h3>Режим ИИ</h3>
+<select id="aiMode"><option value="auto">Auto — облако, затем локальная Llama</option><option value="offline">Offline — только локальная Llama</option><option value="online">Online — только облачный API</option></select>
+<p class="muted">OpenAI-совместимый API. Ключ хранится в настройках приложения на этом телефоне, а не в GitHub.</p>
+<label>Адрес API (например, https://api.example.com/v1)</label><input id="cloudBase" placeholder="https://.../v1">
+<label>API-ключ</label><input id="cloudKey" type="password" autocomplete="off" placeholder="Вставь ключ (пусто = оставить сохранённый)">
+<label>Название модели</label><input id="cloudModel" placeholder="Например, имя модели у провайдера">
+<button onclick="saveAiConfig()">Сохранить режим и API</button><p id="aiConfigStatus" class="status"></p>
+</div>
 <button class="primary" onclick="saveSettings()">Сохранить настройки</button><p id="settingsStatus" class="status"></p>
-<div class="note">Настройки и заметки сохраняются на устройстве в хранилище WebView. Это ещё не обучение модели и пока не подключено к генерации ответов.</div>
+<div class="note">Личность и заметки сохраняются локально. Режим ИИ и параметры облачного API сохраняются отдельно в Android. Пустое поле API-ключа не стирает уже сохранённый ключ.</div>
 </section>
 
 <section id="reminders" class="page">
@@ -80,7 +89,7 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 </section>
 
 <section id="about" class="page">
-<h2>HomelAI 0.8 — Local AI</h2>
+<h2>HomelAI 0.9 — Hybrid AI</h2>
 <p>Локальный чат на llama.cpp, менеджер GGUF-файлов, импорт из памяти, загрузка по HTTPS, настройки и AI Paint.</p>
 <div class="note"><b>Честно о возможностях:</b><br>• AI Paint получает команды линий и фигур от выбранной локальной модели.<br>• GGUF запускается встроенным движком llama.cpp через JNI.<br>• Для телефона уменьшен лимит токенов и расход ресурсов.<br>• Напоминание WhatsApp открывает чат с подготовленным текстом; отправку нужно подтвердить вручную.</div>
 <p>Целевое устройство: Vivo Y03, 4 ГБ RAM, 128 ГБ памяти.</p>
@@ -116,8 +125,10 @@ function downloadModel(){let u=$('modelUrl').value.trim();if(!u)return $('modelS
 function refreshModels(){try{let a=JSON.parse(HomelAI.getModels());$('modelList').innerHTML='';if(!a.length){$('modelList').innerHTML='<div class="card muted">Пока нет GGUF-файлов.</div>';return}a.forEach(m=>{let d=document.createElement('div');d.className='card model';let info=document.createElement('div');info.innerHTML='<b></b><small></small>';info.querySelector('b').textContent=m.name+(m.active?'  ✓':'');info.querySelector('small').textContent=formatBytes(m.bytes)+(m.active?' · выбрана':'');let actions=document.createElement('div');let sel=document.createElement('button');sel.textContent='Выбрать';sel.onclick=()=>{$('modelStatus').textContent=HomelAI.selectModel(m.name);refreshModels()};let del=document.createElement('button');del.textContent='Удалить';del.onclick=()=>{if(confirm('Удалить '+m.name+'?')){$('modelStatus').textContent=HomelAI.deleteModel(m.name);refreshModels()}};actions.append(sel,del);d.append(info,actions);$('modelList').append(d)})}catch(e){$('modelList').textContent='Менеджер моделей доступен в Android-приложении.'}}
 function formatBytes(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';if(n<1073741824)return (n/1048576).toFixed(1)+' MB';return (n/1073741824).toFixed(2)+' GB'}
 window.onModelsChanged=function(msg){$('modelStatus').textContent=msg; $('chatStatus').textContent=msg; refreshModels()};
+function loadAiConfig(){try{if(!window.HomelAI)return;let c=JSON.parse(HomelAI.getAiConfig());$('aiMode').value=c.mode||'auto';$('cloudBase').value=c.base||'';$('cloudModel').value=c.model||'';}catch(e){}}
+function saveAiConfig(){if(!window.HomelAI)return $('aiConfigStatus').textContent='Открой установленное приложение.';$('aiConfigStatus').textContent=HomelAI.saveAiConfig($('aiMode').value,$('cloudBase').value,$('cloudKey').value,$('cloudModel').value)}
 function saveSettings(){localStorage.setItem('hl_name',$('assistantName').value);localStorage.setItem('hl_persona',$('persona').value);localStorage.setItem('hl_knowledge',$('knowledge').value);$('settingsStatus').textContent='Настройки сохранены на устройстве.'}
-$('assistantName').value=localStorage.getItem('hl_name')||'HomelAI';$('persona').value=localStorage.getItem('hl_persona')||'';$('knowledge').value=localStorage.getItem('hl_knowledge')||'';
+$('assistantName').value=localStorage.getItem('hl_name')||'HomelAI';loadAiConfig();$('persona').value=localStorage.getItem('hl_persona')||'';$('knowledge').value=localStorage.getItem('hl_knowledge')||'';
 
 // Canvas drawing and AI Paint templates
 const c=$('paintCanvas'),ctx=c.getContext('2d');let drawing=false,last=null,history=[];
