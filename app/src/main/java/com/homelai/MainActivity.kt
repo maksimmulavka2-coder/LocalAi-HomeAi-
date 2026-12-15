@@ -290,24 +290,39 @@ class MainActivity : Activity() {
         @JavascriptInterface fun appVersion() = "0.6"
         @JavascriptInterface fun openBrowser(query: String) { runOnUiThread { openBrowser(query) } }
         @JavascriptInterface fun searchWeb(query: String) { runOnUiThread { openBrowser(query) } }
-        @JavascriptInterface fun sendMessage(text: String): String {
+        @JavascriptInterface fun sendMessage(text: String) {
             val clean = text.trim().take(4000)
-            if (clean.isEmpty()) return "Напиши сообщение."
-            val active = prefs.getString("active_model", "") ?: ""
-            if (active.isBlank()) return "Сначала открой «Модели» и выбери GGUF-файл."
-            val file = File(modelsDir(), active)
-            if (!file.exists()) return "Файл модели не найден. Выбери модель заново."
-            synchronized(nativeLock) {
-                if (!nativeReady) {
-                    val loadResult = loadNativeModel(file)
-                    if (!nativeReady) return loadResult
-                }
-                return try {
-                    nativeGenerate(clean).ifBlank { "Модель не вернула ответ. Попробуй ещё раз." }
-                } catch (e: Exception) {
-                    "Ошибка генерации: ${e.message ?: "неизвестно"}"
-                }
+            if (clean.isEmpty()) {
+                runOnUiThread { appWeb.evaluateJavascript("window.onAssistantReply && window.onAssistantReply('Напиши сообщение.')", null) }
+                return
             }
+            Thread {
+                val response = synchronized(nativeLock) {
+                    val active = prefs.getString("active_model", "") ?: ""
+                    if (active.isBlank()) {
+                        "Сначала открой «Модели» и выбери GGUF-файл."
+                    } else {
+                        val file = File(modelsDir(), active)
+                        if (!file.exists()) {
+                            "Файл модели не найден. Выбери GGUF заново."
+                        } else {
+                            try {
+                                if (!nativeReady) {
+                                    val loadResult = loadNativeModel(file)
+                                    if (!nativeReady) return@synchronized loadResult
+                                }
+                                nativeGenerate(clean).ifBlank { "Модель не вернула ответ. Попробуй ещё раз." }
+                            } catch (e: Exception) {
+                                "Ошибка генерации: ${e.message ?: "неизвестно"}"
+                            }
+                        }
+                    }
+                }
+                val safeResponse = JSONObject.quote(response)
+                runOnUiThread {
+                    appWeb.evaluateJavascript("window.onAssistantReply && window.onAssistantReply($safeResponse)", null)
+                }
+            }.start()
         }
         @JavascriptInterface fun chooseModel() { runOnUiThread { chooseModelFile() } }
         @JavascriptInterface fun getModels(): String = modelsJson()
@@ -315,7 +330,14 @@ class MainActivity : Activity() {
             val file = File(modelsDir(), name)
             if (!file.exists() || file.extension.lowercase() != "gguf") return "Файл не найден."
             prefs.edit().putString("active_model", file.name).apply()
-            return loadNativeModel(file)
+            Thread {
+                val result = loadNativeModel(file)
+                val message = JSONObject.quote("Модель: $result")
+                runOnUiThread {
+                    appWeb.evaluateJavascript("window.onModelsChanged && window.onModelsChanged($message)", null)
+                }
+            }.start()
+            return "Запуск модели начался. Это может занять некоторое время."
         }
         @JavascriptInterface fun deleteModel(name: String): String {
             val file = File(modelsDir(), name)
