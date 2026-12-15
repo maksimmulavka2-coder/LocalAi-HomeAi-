@@ -297,7 +297,7 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
-        @JavascriptInterface fun appVersion() = "0.6"
+        @JavascriptInterface fun appVersion() = "0.8"
         @JavascriptInterface fun openBrowser(query: String) { runOnUiThread { openBrowser(query) } }
         @JavascriptInterface fun searchWeb(query: String) { runOnUiThread { openBrowser(query) } }
         @JavascriptInterface fun sendMessage(text: String) {
