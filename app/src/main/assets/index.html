@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#10131b"><title>HomelAI 0.6</title>
+<meta name="theme-color" content="#10131b"><title>HomelAI 0.7</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10131b;color:#eef2ff;font:15px system-ui,sans-serif}
 header{padding:16px;background:#171c28;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2b3447}
@@ -21,15 +21,15 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 </style>
 </head>
 <body>
-<header><div><h1>HomelAI</h1><small>Локальный помощник · версия 0.6</small></div><span class="pill">0.6 AI Edition</span></header>
+<header><div><h1>HomelAI</h1><small>Локальный помощник · версия 0.7</small></div><span class="pill">0.7 Local AI</span></header>
 <nav class="tabs">
 <button class="tab active" data-page="chat">Чат</button><button class="tab" data-page="models">Модели</button><button class="tab" data-page="search">Поиск</button><button class="tab" data-page="paint">AI Paint</button><button class="tab" data-page="settings">Настройки</button><button class="tab" data-page="about">О проекте</button>
 </nav>
 
 <section id="chat" class="page active">
-<div id="messages" class="chat"><div class="msg bot">Привет! Это HomelAI 0.6. Менеджер GGUF и AI Paint доступны. Важно: движок llama.cpp пока не встроен, поэтому выбранная GGUF-модель ещё не генерирует ответы.</div></div>
-<div class="composer"><input id="prompt" placeholder="Напиши сообщение…" autocomplete="off"><button class="primary" onclick="send()">➤</button></div>
-<div class="note">Чат пока работает в демонстрационном режиме. Выбор GGUF-файла не означает, что модель уже запущена.</div>
+<div id="messages" class="chat"><div class="msg bot">Привет! Я HomelAI. Выбери GGUF-модель во вкладке «Модели», дождись сообщения об успешной загрузке и отправляй запросы. Генерация выполняется локально на устройстве.</div></div>
+<div class="composer"><input id="prompt" placeholder="Напиши сообщение…" autocomplete="off"><button id="sendButton" class="primary" onclick="send()">➤</button></div>
+<div id="chatStatus" class="note">Локальный режим. Сначала загрузи GGUF-модель во вкладке «Модели». На телефоне с 4 ГБ ОЗУ используй компактную модель в Q4.</div>
 </section>
 
 <section id="models" class="page">
@@ -40,7 +40,7 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 <div class="row"><input id="modelUrl" placeholder="https://.../model.gguf"><button onclick="downloadModel()">Загрузить</button></div>
 <p id="modelStatus" class="status">Здесь появится статус операций.</p>
 <h3>Установленные модели</h3><div id="modelList"></div>
-<div class="note">Важно: в версии 0.6 пока реализованы хранение, импорт, выбор и удаление GGUF. Исполняемый движок llama.cpp ещё не включён, поэтому модели пока нельзя использовать для генерации текста. Не скачивай неизвестные файлы и проверяй источник модели.</div>
+<div class="note">Движок llama.cpp встроен в приложение. После импорта дождись сообщения «Модель загружена в память». На устройстве с 4 ГБ ОЗУ начинай с небольшой GGUF-модели в Q4; крупная модель может не поместиться в память.</div>
 </section>
 
 <section id="search" class="page"><h2>Поиск в интернете</h2><div class="row"><input id="webQuery" placeholder="Что найти в интернете?"><button class="primary" onclick="searchWeb()">Найти</button></div><div class="note">Поиск откроется во встроенном браузере. Для работы нужен интернет.</div><button onclick="openBrowser('')">Открыть браузер</button></section>
@@ -70,26 +70,41 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 </section>
 
 <section id="about" class="page">
-<h2>HomelAI 0.6 — AI Edition</h2>
-<p>Добавлены менеджер GGUF-файлов, импорт из памяти, загрузка по HTTPS, настройки личности и заметки, а также генератор рисунков для Paint.</p>
-<div class="note"><b>Честно о возможностях:</b><br>• AI Paint строит векторные рисунки по набору распознаваемых запросов и шаблонов.<br>• Менеджер GGUF хранит и выбирает файлы, но не запускает их.<br>• Для настоящего локального чата требуется встроить и протестировать Android-движок llama.cpp/JNI. Он не включён в эту сборку.<br>• Поиск открывает веб-страницы во встроенном браузере, но не передаёт их содержимое модели.</div>
+<h2>HomelAI 0.7 — Local AI</h2>
+<p>Локальный чат на llama.cpp, менеджер GGUF-файлов, импорт из памяти, загрузка по HTTPS, настройки и AI Paint.</p>
+<div class="note"><b>Честно о возможностях:</b><br>• AI Paint строит векторные рисунки по набору распознаваемых запросов и шаблонов.<br>• GGUF запускается встроенным движком llama.cpp через JNI.<br>• Генерация выполняется в фоновом потоке, чтобы не блокировать интерфейс.<br>• Поиск открывает веб-страницы во встроенном браузере, но не передаёт их содержимое модели.</div>
 <p>Целевое устройство: Vivo Y03, 4 ГБ RAM, 128 ГБ памяти.</p>
 </section>
 
 <script>
 const $=id=>document.getElementById(id);
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab,.page').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.page).classList.add('active');if(b.dataset.page==='paint')resizeCanvas();if(b.dataset.page==='models')refreshModels()});
-function add(text,who){let d=document.createElement('div');d.className='msg '+who;d.textContent=text;let m=$('messages');m.appendChild(d);m.scrollTop=m.scrollHeight}
-function send(){let i=$('prompt'),t=i.value.trim();if(!t)return;i.value='';add(t,'user');let r='';try{r=window.HomelAI?HomelAI.sendMessage(t):'Android-мост недоступен в предпросмотре.'}catch(e){r='Ошибка: '+e}add(r,'bot')}
+function add(text,who,extraClass=''){let d=document.createElement('div');d.className='msg '+who+(extraClass?' '+extraClass:'');d.textContent=text;let m=$('messages');m.appendChild(d);m.scrollTop=m.scrollHeight;return d}
+let sending=false;
+function send(){
+ if(sending)return;
+ let i=$('prompt'),t=i.value.trim();if(!t)return;
+ i.value='';sending=true;$('sendButton').disabled=true;$('sendButton').textContent='…';
+ add(t,'user');add('HomelAI думает…','bot','typing');
+ try{
+   if(window.HomelAI){HomelAI.sendMessage(t)}
+   else onAssistantReply('Android-мост недоступен в предпросмотре.');
+ }catch(e){onAssistantReply('Ошибка: '+e)}
+}
+window.onAssistantReply=function(text){
+ let waiting=document.querySelector('#messages .typing');if(waiting)waiting.remove();
+ add(text||'Пустой ответ от модели.','bot');
+ sending=false;$('sendButton').disabled=false;$('sendButton').textContent='➤';
+};
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
 function searchWeb(){let q=$('webQuery').value.trim();if(q)openBrowser(q)}
 function openBrowser(q){if(window.HomelAI)HomelAI.openBrowser(q||'');else alert('Браузер доступен в Android-приложении.')}
 $('webQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchWeb()});
 function chooseModel(){if(window.HomelAI)HomelAI.chooseModel();else $('modelStatus').textContent='Доступно только в Android-приложении.'}
 function downloadModel(){let u=$('modelUrl').value.trim();if(!u)return $('modelStatus').textContent='Вставь прямую HTTPS-ссылку на GGUF.';if(window.HomelAI)HomelAI.downloadModel(u);else $('modelStatus').textContent='Загрузка доступна в Android-приложении.'}
-function refreshModels(){try{let a=JSON.parse(HomelAI.getModels());$('modelList').innerHTML='';if(!a.length){$('modelList').innerHTML='<div class="card muted">Пока нет GGUF-файлов.</div>';return}a.forEach(m=>{let d=document.createElement('div');d.className='card model';let info=document.createElement('div');info.innerHTML='<b></b><small></small>';info.querySelector('b').textContent=m.name+(m.active?'  ✓':'');info.querySelector('small').textContent=formatBytes(m.bytes)+(m.active?' · выбрана':'');let actions=document.createElement('div');let sel=document.createElement('button');sel.textContent='Выбрать';sel.onclick=()=>{let s=HomelAI.selectModel(m.name);$('modelStatus').textContent=s;refreshModels()};let del=document.createElement('button');del.textContent='Удалить';del.onclick=()=>{if(confirm('Удалить '+m.name+'?')){$('modelStatus').textContent=HomelAI.deleteModel(m.name);refreshModels()}};actions.append(sel,del);d.append(info,actions);$('modelList').append(d)})}catch(e){$('modelList').textContent='Менеджер моделей доступен в Android-приложении.'}}
+function refreshModels(){try{let a=JSON.parse(HomelAI.getModels());$('modelList').innerHTML='';if(!a.length){$('modelList').innerHTML='<div class="card muted">Пока нет GGUF-файлов.</div>';return}a.forEach(m=>{let d=document.createElement('div');d.className='card model';let info=document.createElement('div');info.innerHTML='<b></b><small></small>';info.querySelector('b').textContent=m.name+(m.active?'  ✓':'');info.querySelector('small').textContent=formatBytes(m.bytes)+(m.active?' · выбрана':'');let actions=document.createElement('div');let sel=document.createElement('button');sel.textContent='Выбрать';sel.onclick=()=>{$('modelStatus').textContent=HomelAI.selectModel(m.name);refreshModels()};let del=document.createElement('button');del.textContent='Удалить';del.onclick=()=>{if(confirm('Удалить '+m.name+'?')){$('modelStatus').textContent=HomelAI.deleteModel(m.name);refreshModels()}};actions.append(sel,del);d.append(info,actions);$('modelList').append(d)})}catch(e){$('modelList').textContent='Менеджер моделей доступен в Android-приложении.'}}
 function formatBytes(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';if(n<1073741824)return (n/1048576).toFixed(1)+' MB';return (n/1073741824).toFixed(2)+' GB'}
-window.onModelsChanged=function(msg){$('modelStatus').textContent=msg;refreshModels()};
+window.onModelsChanged=function(msg){$('modelStatus').textContent=msg; $('chatStatus').textContent=msg; refreshModels()};
 function saveSettings(){localStorage.setItem('hl_name',$('assistantName').value);localStorage.setItem('hl_persona',$('persona').value);localStorage.setItem('hl_knowledge',$('knowledge').value);$('settingsStatus').textContent='Настройки сохранены на устройстве.'}
 $('assistantName').value=localStorage.getItem('hl_name')||'HomelAI';$('persona').value=localStorage.getItem('hl_persona')||'';$('knowledge').value=localStorage.getItem('hl_knowledge')||'';
 
