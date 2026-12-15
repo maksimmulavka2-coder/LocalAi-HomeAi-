@@ -1,7 +1,13 @@
 package com.homelai.app
 
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 import android.os.Bundle
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.View
@@ -29,10 +35,11 @@ class MainActivity : Activity() {
     private val pickModelRequest = 701
     private val prefs by lazy { getSharedPreferences("homelai", MODE_PRIVATE) }
     @Volatile private var nativeReady = false
+    @Volatile private var nativeLoading = false
     private val nativeLock = Any()
 
     private external fun nativeLoadModel(path: String): String
-    private external fun nativeGenerate(prompt: String): String
+    private external fun nativeGenerate(prompt: String, maxTokens: Int): String
     private external fun nativeUnloadModel()
 
     companion object {
@@ -170,11 +177,12 @@ class MainActivity : Activity() {
 
     private fun loadNativeModel(file: File): String {
         synchronized(nativeLock) {
-            if (!nativeLibraryLoaded) {
-                nativeReady = false
-                return "Нативный движок не загрузился. Проверь сборку APK с NDK."
-            }
-            return try {
+            nativeLoading = true
+            try {
+                if (!nativeLibraryLoaded) {
+                    nativeReady = false
+                    return "Нативный движок не загрузился. Проверь сборку APK с NDK."
+                }
                 if (nativeReady) nativeUnloadModel()
                 nativeReady = false
                 val result = nativeLoadModel(file.absolutePath)
@@ -187,6 +195,8 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 nativeReady = false
                 "Ошибка llama.cpp: ${e.message ?: "неизвестно"}"
+            } finally {
+                nativeLoading = false
             }
         }
     }
@@ -296,6 +306,10 @@ class MainActivity : Activity() {
                 runOnUiThread { appWeb.evaluateJavascript("window.onAssistantReply && window.onAssistantReply('Напиши сообщение.')", null) }
                 return
             }
+            if (nativeLoading) {
+                runOnUiThread { appWeb.evaluateJavascript("window.onAssistantReply && window.onAssistantReply('Модель ещё загружается. Подожди сообщения о готовности и отправь запрос снова.')", null) }
+                return
+            }
             Thread {
                 val response = synchronized(nativeLock) {
                     val active = prefs.getString("active_model", "") ?: ""
@@ -311,7 +325,7 @@ class MainActivity : Activity() {
                                     val loadResult = loadNativeModel(file)
                                     if (!nativeReady) return@synchronized loadResult
                                 }
-                                nativeGenerate(clean).ifBlank { "Модель не вернула ответ. Попробуй ещё раз." }
+                                nativeGenerate(clean, 192).ifBlank { "Модель не вернула ответ. Попробуй ещё раз." }
                             } catch (e: Exception) {
                                 "Ошибка генерации: ${e.message ?: "неизвестно"}"
                             }
@@ -324,6 +338,70 @@ class MainActivity : Activity() {
                 }
             }.start()
         }
+        @JavascriptInterface fun generateDrawing(description: String) {
+            val clean = description.trim().take(500)
+            if (clean.isEmpty()) return
+            if (nativeLoading) {
+                runOnUiThread { appWeb.evaluateJavascript("window.onDrawingGenerated && window.onDrawingGenerated('Модель ещё загружается. Подожди её готовности.')", null) }
+                return
+            }
+            Thread {
+                val result = synchronized(nativeLock) {
+                    val active = prefs.getString("active_model", "") ?: ""
+                    val file = File(modelsDir(), active)
+                    if (active.isBlank() || !file.exists()) {
+                        "Сначала загрузи GGUF-модель во вкладке «Модели»."
+                    } else {
+                        try {
+                            if (!nativeReady) {
+                                val loadResult = loadNativeModel(file)
+                                if (!nativeReady) return@synchronized loadResult
+                            }
+                            val drawingPrompt = "Создай рисунок по описанию: $clean. Верни ТОЛЬКО JSON без markdown в формате {\\"commands\\":[...]}. Координаты x,y и размеры используй от 0 до 1000. Разрешены команды: line с x1,y1,x2,y2,color,width; rect с x,y,w,h,color,fill (true/false); circle с x,y,r,color,fill (true/false); text с x,y,text,color,size. До 45 команд. Цвет только #RRGGBB. Рисуй подробно, но экономно."
+                            nativeGenerate(drawingPrompt, 384).ifBlank { "Модель не создала команды рисунка." }
+                        } catch (e: Exception) {
+                            "Ошибка рисования: ${e.message ?: "неизвестно"}"
+                        }
+                    }
+                }
+                val quoted = JSONObject.quote(result)
+                runOnUiThread { appWeb.evaluateJavascript("window.onDrawingGenerated && window.onDrawingGenerated($quoted)", null) }
+            }.start()
+        }
+
+        @JavascriptInterface fun scheduleWhatsAppMessage(phoneRaw: String, messageRaw: String, hour: Int, minute: Int): String {
+            val phone = phoneRaw.filter { it.isDigit() }
+            val message = messageRaw.trim().take(1000)
+            if (phone.length !in 8..15) return "Укажи номер WhatsApp в международном формате, только цифры."
+            if (message.isBlank()) return "Напиши текст сообщения."
+            if (hour !in 0..23 || minute !in 0..59) return "Проверь время."
+            return try {
+                val whenToSend = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    set(java.util.Calendar.MINUTE, minute)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                }
+                val alarmIntent = Intent(this@MainActivity, WhatsAppReminderReceiver::class.java).apply {
+                    putExtra("phone", phone)
+                    putExtra("message", message)
+                }
+                val pending = PendingIntent.getBroadcast(
+                    this@MainActivity, 8040, alarmIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val alarm = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenToSend.timeInMillis, pending)
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 902) }
+                }
+                "Напоминание создано на ${String.format("%02d:%02d", hour, minute)}. В это время HomelAI откроет WhatsApp с готовым текстом; отправку нужно подтвердить нажатием кнопки."
+            } catch (e: Exception) {
+                "Не удалось создать напоминание: ${e.message ?: "ошибка"}"
+            }
+        }
+
         @JavascriptInterface fun chooseModel() { runOnUiThread { chooseModelFile() } }
         @JavascriptInterface fun getModels(): String = modelsJson()
         @JavascriptInterface fun selectModel(name: String): String {
