@@ -70,12 +70,12 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 <select id="aiMode"><option value="auto">Auto — облако, затем локальная Llama</option><option value="offline">Offline — только локальная Llama</option><option value="online">Online — только облачный API</option></select>
 <p class="muted">OpenAI-совместимый API. Ключ хранится в настройках приложения на этом телефоне, а не в GitHub.</p>
 <label>Адрес API (например, https://api.example.com/v1)</label><input id="cloudBase" placeholder="https://.../v1">
-<label>API-ключ</label><input id="cloudKey" type="password" autocomplete="off" placeholder="Вставь ключ провайдера">
+<label>API-ключ</label><input id="cloudKey" type="password" autocomplete="off" placeholder="Вставь ключ (пусто = оставить сохранённый)">
 <label>Название модели</label><input id="cloudModel" placeholder="Например, имя модели у провайдера">
 <button onclick="saveAiConfig()">Сохранить режим и API</button><p id="aiConfigStatus" class="status"></p>
 </div>
 <button class="primary" onclick="saveSettings()">Сохранить настройки</button><p id="settingsStatus" class="status"></p>
-<div class="note">Настройки и заметки сохраняются на устройстве в хранилище WebView. Это ещё не обучение модели и пока не подключено к генерации ответов.</div>
+<div class="note">Личность и заметки сохраняются локально. Режим ИИ и параметры облачного API сохраняются отдельно в Android. Пустое поле API-ключа не стирает уже сохранённый ключ.</div>
 </section>
 
 <section id="reminders" class="page">
@@ -89,7 +89,7 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 </section>
 
 <section id="about" class="page">
-<h2>HomelAI 0.8 — Local AI</h2>
+<h2>HomelAI 0.9 — Hybrid AI</h2>
 <p>Локальный чат на llama.cpp, менеджер GGUF-файлов, импорт из памяти, загрузка по HTTPS, настройки и AI Paint.</p>
 <div class="note"><b>Честно о возможностях:</b><br>• AI Paint получает команды линий и фигур от выбранной локальной модели.<br>• GGUF запускается встроенным движком llama.cpp через JNI.<br>• Для телефона уменьшен лимит токенов и расход ресурсов.<br>• Напоминание WhatsApp открывает чат с подготовленным текстом; отправку нужно подтвердить вручную.</div>
 <p>Целевое устройство: Vivo Y03, 4 ГБ RAM, 128 ГБ памяти.</p>
