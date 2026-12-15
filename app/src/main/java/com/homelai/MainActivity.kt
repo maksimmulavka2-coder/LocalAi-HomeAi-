@@ -357,7 +357,7 @@ class MainActivity : Activity() {
                                 val loadResult = loadNativeModel(file)
                                 if (!nativeReady) return@synchronized loadResult
                             }
-                            val drawingPrompt = "Создай рисунок по описанию: $clean. Верни ТОЛЬКО JSON без markdown в формате {\\"commands\\":[...]}. Координаты x,y и размеры используй от 0 до 1000. Разрешены команды: line с x1,y1,x2,y2,color,width; rect с x,y,w,h,color,fill (true/false); circle с x,y,r,color,fill (true/false); text с x,y,text,color,size. До 45 команд. Цвет только #RRGGBB. Рисуй подробно, но экономно."
+                            val drawingPrompt = "Создай рисунок по описанию: $clean. Верни ТОЛЬКО JSON без markdown в формате {\"commands\":[...]}. Координаты x,y и размеры используй от 0 до 1000. Разрешены команды: line с x1,y1,x2,y2,color,width; rect с x,y,w,h,color,fill (true/false); circle с x,y,r,color,fill (true/false); text с x,y,text,color,size. До 45 команд. Цвет только #RRGGBB. Рисуй подробно, но экономно."
                             nativeGenerate(drawingPrompt, 384).ifBlank { "Модель не создала команды рисунка." }
                         } catch (e: Exception) {
                             "Ошибка рисования: ${e.message ?: "неизвестно"}"
