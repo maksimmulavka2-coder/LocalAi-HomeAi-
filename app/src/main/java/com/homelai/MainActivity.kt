@@ -337,6 +337,7 @@ class MainActivity : Activity() {
 
     inner class Bridge {
         @JavascriptInterface fun appVersion() = "0.9"
+        @JavascriptInterface fun getAiConfig(): String = JSONObject().put("mode", prefs.getString("ai_mode", "auto")).put("base", prefs.getString("cloud_base", "")).put("model", prefs.getString("cloud_model", "")).toString()
         @JavascriptInterface fun saveAiConfig(mode: String, base: String, key: String, model: String): String {
             val safeMode = if (mode in listOf("auto", "offline", "online")) mode else "auto"
             prefs.edit().putString("ai_mode", safeMode).putString("cloud_base", base.trim()).putString("cloud_key", key.trim()).putString("cloud_model", model.trim()).apply()
