@@ -23,7 +23,7 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 <body>
 <header><div><h1>HomelAI</h1><small>Локальный помощник · версия 0.7</small></div><span class="pill">0.7 Local AI</span></header>
 <nav class="tabs">
-<button class="tab active" data-page="chat">Чат</button><button class="tab" data-page="models">Модели</button><button class="tab" data-page="search">Поиск</button><button class="tab" data-page="paint">AI Paint</button><button class="tab" data-page="settings">Настройки</button><button class="tab" data-page="about">О проекте</button>
+<button class="tab active" data-page="chat">Чат</button><button class="tab" data-page="models">Модели</button><button class="tab" data-page="search">Поиск</button><button class="tab" data-page="paint">AI Paint</button><button class="tab" data-page="settings">Настройки</button><button class="tab" data-page="reminders">Напоминания</button><button class="tab" data-page="about">О проекте</button>
 </nav>
 
 <section id="chat" class="page active">
@@ -47,9 +47,9 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 
 <section id="paint" class="page">
 <h2>AI Paint</h2>
-<div class="panel">Напиши, что нарисовать. В этой версии встроен локальный генератор векторных рисунков: он строит изображения из фигур и линий прямо на холсте. Это не генерация картинок нейросетью.</div>
+<div class="panel">Опиши рисунок — локальная модель сама составит команды линий и фигур, а холст выполнит их. Качество зависит от выбранной GGUF-модели.</div>
 <textarea id="drawPrompt" placeholder="Например: нарисуй улыбающийся смайлик, Т-34 в лесу или дом у озера"></textarea>
-<div class="row"><button class="primary" style="flex:1" onclick="aiDraw()">✦ Нарисовать по запросу</button><button onclick="clearCanvas()">Очистить</button></div>
+<div class="row"><button class="primary" style="flex:1" onclick="aiDraw()">✦ Нарисовать моделью</button><button onclick="clearCanvas()">Очистить</button></div>
 <p id="drawStatus" class="status">Готов к рисованию.</p>
 <div class="tools">
 <label>Цвет <input id="color" type="color" value="#172554"></label>
@@ -69,10 +69,20 @@ textarea{width:100%;min-height:65px;resize:vertical}.hidden{display:none}.pill{d
 <div class="note">Настройки и заметки сохраняются на устройстве в хранилище WebView. Это ещё не обучение модели и пока не подключено к генерации ответов.</div>
 </section>
 
+<section id="reminders" class="page">
+<h2>WhatsApp — напоминания</h2>
+<div class="panel">HomelAI сохранит напоминание на телефоне. В указанное время появится уведомление и откроется WhatsApp с подготовленным текстом. Для безопасности сообщение отправляется только после твоего нажатия в WhatsApp.</div>
+<div class="card"><label>Номер получателя (международный формат, только цифры)</label><input id="waPhone" inputmode="numeric" placeholder="Например, 77001234567"></div>
+<div class="card"><label>Текст сообщения</label><textarea id="waMessage">Я в школе.</textarea></div>
+<div class="row"><label>Часы <input id="waHour" type="number" min="0" max="23" value="8" style="width:76px"></label><label>Минуты <input id="waMinute" type="number" min="0" max="59" value="40" style="width:76px"></label></div>
+<button class="primary" onclick="scheduleWhatsApp()">Создать напоминание</button>
+<p id="waStatus" class="status">Номер и текст сохраняются только на устройстве.</p>
+</section>
+
 <section id="about" class="page">
-<h2>HomelAI 0.7 — Local AI</h2>
+<h2>HomelAI 0.8 — Local AI</h2>
 <p>Локальный чат на llama.cpp, менеджер GGUF-файлов, импорт из памяти, загрузка по HTTPS, настройки и AI Paint.</p>
-<div class="note"><b>Честно о возможностях:</b><br>• AI Paint строит векторные рисунки по набору распознаваемых запросов и шаблонов.<br>• GGUF запускается встроенным движком llama.cpp через JNI.<br>• Генерация выполняется в фоновом потоке, чтобы не блокировать интерфейс.<br>• Поиск открывает веб-страницы во встроенном браузере, но не передаёт их содержимое модели.</div>
+<div class="note"><b>Честно о возможностях:</b><br>• AI Paint получает команды линий и фигур от выбранной локальной модели.<br>• GGUF запускается встроенным движком llama.cpp через JNI.<br>• Для телефона уменьшен лимит токенов и расход ресурсов.<br>• Напоминание WhatsApp открывает чат с подготовленным текстом; отправку нужно подтвердить вручную.</div>
 <p>Целевое устройство: Vivo Y03, 4 ГБ RAM, 128 ГБ памяти.</p>
 </section>
 
@@ -101,6 +111,7 @@ function searchWeb(){let q=$('webQuery').value.trim();if(q)openBrowser(q)}
 function openBrowser(q){if(window.HomelAI)HomelAI.openBrowser(q||'');else alert('Браузер доступен в Android-приложении.')}
 $('webQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchWeb()});
 function chooseModel(){if(window.HomelAI)HomelAI.chooseModel();else $('modelStatus').textContent='Доступно только в Android-приложении.'}
+function scheduleWhatsApp(){let p=$('waPhone').value.trim(),m=$('waMessage').value.trim(),h=+$('waHour').value,mi=+$('waMinute').value;if(!window.HomelAI)return $('waStatus').textContent='Доступно в установленном APK.';$('waStatus').textContent=HomelAI.scheduleWhatsAppMessage(p,m,h,mi)}
 function downloadModel(){let u=$('modelUrl').value.trim();if(!u)return $('modelStatus').textContent='Вставь прямую HTTPS-ссылку на GGUF.';if(window.HomelAI)HomelAI.downloadModel(u);else $('modelStatus').textContent='Загрузка доступна в Android-приложении.'}
 function refreshModels(){try{let a=JSON.parse(HomelAI.getModels());$('modelList').innerHTML='';if(!a.length){$('modelList').innerHTML='<div class="card muted">Пока нет GGUF-файлов.</div>';return}a.forEach(m=>{let d=document.createElement('div');d.className='card model';let info=document.createElement('div');info.innerHTML='<b></b><small></small>';info.querySelector('b').textContent=m.name+(m.active?'  ✓':'');info.querySelector('small').textContent=formatBytes(m.bytes)+(m.active?' · выбрана':'');let actions=document.createElement('div');let sel=document.createElement('button');sel.textContent='Выбрать';sel.onclick=()=>{$('modelStatus').textContent=HomelAI.selectModel(m.name);refreshModels()};let del=document.createElement('button');del.textContent='Удалить';del.onclick=()=>{if(confirm('Удалить '+m.name+'?')){$('modelStatus').textContent=HomelAI.deleteModel(m.name);refreshModels()}};actions.append(sel,del);d.append(info,actions);$('modelList').append(d)})}catch(e){$('modelList').textContent='Менеджер моделей доступен в Android-приложении.'}}
 function formatBytes(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';if(n<1073741824)return (n/1048576).toFixed(1)+' MB';return (n/1073741824).toFixed(2)+' GB'}
@@ -132,10 +143,8 @@ function car(W,H){let x=W*.5,y=H*.64;ctx.fillStyle='#d94b45';ctx.strokeStyle='#2
 function tank(W,H){let x=W*.5,y=H*.67;line(0,H*.87,W,H*.87,'#668b4a',3);ctx.fillStyle='#526b42';ctx.strokeStyle='#222';ctx.lineWidth=4;ctx.beginPath();ctx.roundRect(x-W*.36,y-H*.08,W*.72,H*.2,18);ctx.fill();ctx.stroke();for(let i=0;i<6;i++)circle(x-W*.27+i*W*.108,y+H*.02,H*.045,'#303a32','#b7c2a5',2);rect(x-W*.21,y-H*.2,W*.43,H*.14,'#647c4c');ctx.beginPath();ctx.moveTo(x-W*.25,y-H*.2);ctx.lineTo(x-W*.13,y-H*.32);ctx.lineTo(x+W*.18,y-H*.32);ctx.lineTo(x+W*.25,y-H*.2);ctx.closePath();ctx.fillStyle='#718957';ctx.fill();ctx.stroke();line(x+W*.08,y-H*.28,x+W*.43,y-H*.28,'#333',7);circle(x,y-H*.25,H*.035,'#80985d')}
 function landscape(W,H){circle(W*.78,H*.2,Math.min(W,H)*.09,'#ffd45b','#e5a93d',2);ctx.fillStyle='#77b87b';ctx.beginPath();ctx.moveTo(0,H*.72);ctx.lineTo(W*.28,H*.3);ctx.lineTo(W*.55,H*.72);ctx.fill();ctx.fillStyle='#5c9868';ctx.beginPath();ctx.moveTo(W*.35,H*.75);ctx.lineTo(W*.68,H*.35);ctx.lineTo(W,H*.75);ctx.fill();ctx.fillStyle='#72b9e4';ctx.fillRect(0,H*.76,W,H*.24);line(0,H*.76,W,H*.76,'#487f9f',3)}
 function cat(W,H){let x=W/2,y=H*.52,r=Math.min(W,H)*.23;circle(x,y,r,'#e5a66b');ctx.fillStyle='#e5a66b';ctx.strokeStyle='#222';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x-r*.8,y-r*.5);ctx.lineTo(x-r*.95,y-r*1.35);ctx.lineTo(x-r*.25,y-r*.9);ctx.closePath();ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(x+r*.8,y-r*.5);ctx.lineTo(x+r*.95,y-r*1.35);ctx.lineTo(x+r*.25,y-r*.9);ctx.closePath();ctx.fill();ctx.stroke();circle(x-r*.32,y-r*.1,r*.06,'#222','#222',1);circle(x+r*.32,y-r*.1,r*.06,'#222','#222',1);circle(x,y+r*.12,r*.055,'#d65b69','#222',1);ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y+r*.16,r*.23,.15*Math.PI,.85*Math.PI);ctx.stroke();line(x-r*.25,y+r*.18,x-r*.75,y+r*.1);line(x+r*.25,y+r*.18,x+r*.75,y+r*.1)}
-function aiDraw(){let q=$('drawPrompt').value.trim().toLowerCase();if(!q)return $('drawStatus').textContent='Напиши, что нарисовать.';snapshot();clearWhite();let W=c.width/devicePixelRatio,H=c.height/devicePixelRatio;ctx.save();ctx.scale(1,1);
-let kind='';if(/смайл|смайлик|улыб|эмодзи/.test(q))kind='smiley';else if(/т.?34|танк|бронемашин/.test(q))kind='tank';else if(/лес|пейзаж|горы|озер|природ/.test(q))kind='landscape';else if(/дерев|елк|лес/.test(q))kind='tree';else if(/дом|здани|хижин/.test(q))kind='house';else if(/машин|автомобил|авто|машину/.test(q))kind='car';else if(/кот|кошка|котик/.test(q))kind='cat';else kind='smiley';
-if(kind==='smiley')smiley(W,H);if(kind==='tank')tank(W,H);if(kind==='landscape')landscape(W,H);if(kind==='tree')tree(W,H);if(kind==='house')house(W,H);if(kind==='car')car(W,H);if(kind==='cat')cat(W,H);
-ctx.restore();$('drawStatus').textContent='Готово! Создан рисунок: '+({smiley:'смайлик',tank:'танк',landscape:'пейзаж',tree:'дерево',house:'дом',car:'машина',cat:'кот'}[kind])+'. Это встроенный генератор фигур, не нейросеть.'}
+function aiDraw(){let q=$('drawPrompt').value.trim();if(!q)return $('drawStatus').textContent='Напиши, что нарисовать.';if(!window.HomelAI)return $('drawStatus').textContent='Для рисования локальной моделью открой установленный APK.';snapshot();$('drawStatus').textContent='HomelAI придумывает линии и фигуры…';HomelAI.generateDrawing(q)}
+window.onDrawingGenerated=function(raw){try{let s=String(raw||'').trim();let a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<=a)throw new Error(s||'Модель не вернула JSON');let data=JSON.parse(s.slice(a,b+1));if(!Array.isArray(data.commands))throw new Error('Нет списка команд');let W=c.width/devicePixelRatio,H=c.height/devicePixelRatio;clearWhite();let cmds=data.commands.slice(0,45);for(const z of cmds){const X=v=>Math.max(0,Math.min(1000,Number(v)||0))*W/1000;const Y=v=>Math.max(0,Math.min(1000,Number(v)||0))*H/1000;const color=/^#[0-9a-fA-F]{6}$/.test(z.color||'')?z.color:'#222222';const width=Math.max(1,Math.min(18,Number(z.width)||3));ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';if(z.type==='line'){ctx.beginPath();ctx.moveTo(X(z.x1),Y(z.y1));ctx.lineTo(X(z.x2),Y(z.y2));ctx.stroke()}else if(z.type==='rect'){let x=X(z.x),y=Y(z.y),w=X(z.w),h=Y(z.h);if(z.fill)ctx.fillRect(x,y,w,h);else ctx.strokeRect(x,y,w,h)}else if(z.type==='circle'){ctx.beginPath();ctx.arc(X(z.x),Y(z.y),Math.max(1,X(z.r)),0,Math.PI*2);if(z.fill)ctx.fill();else ctx.stroke()}else if(z.type==='text'){ctx.font='bold '+Math.max(10,Math.min(32,Number(z.size)||18))+'px system-ui';ctx.fillText(String(z.text||'').slice(0,50),X(z.x),Y(z.y))}}$('drawStatus').textContent='Готово: модель создала '+cmds.length+' команд рисования.'}catch(e){$('drawStatus').textContent='Не удалось разобрать рисунок: '+e.message;}}
 window.addEventListener('resize',()=>{if($('paint').classList.contains('active'))resizeCanvas()});setTimeout(resizeCanvas,150);refreshModels();
 </script>
 </body></html>
