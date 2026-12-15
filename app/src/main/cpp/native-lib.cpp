@@ -40,10 +40,10 @@ Java_com_homelai_app_MainActivity_nativeLoadModel(JNIEnv *env, jobject, jstring 
     }
 
     llama_context_params ctx_params = llama_context_default_params();
-    ctx_params.n_ctx = 2048;
-    ctx_params.n_batch = 256;
-    ctx_params.n_threads = 4;
-    ctx_params.n_threads_batch = 4;
+    ctx_params.n_ctx = 1024;
+    ctx_params.n_batch = 128;
+    ctx_params.n_threads = 2;
+    ctx_params.n_threads_batch = 2;
     g_ctx = llama_init_from_model(g_model, ctx_params);
     if (!g_ctx) {
         unload_locked();
@@ -55,7 +55,7 @@ Java_com_homelai_app_MainActivity_nativeLoadModel(JNIEnv *env, jobject, jstring 
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_homelai_app_MainActivity_nativeGenerate(JNIEnv *env, jobject, jstring jprompt) {
+Java_com_homelai_app_MainActivity_nativeGenerate(JNIEnv *env, jobject, jstring jprompt, jint requested_tokens) {
     std::lock_guard<std::mutex> guard(g_mutex);
     if (!g_model || !g_ctx || !g_vocab) {
         return env->NewStringUTF("Модель ещё не загружена.");
@@ -68,7 +68,7 @@ Java_com_homelai_app_MainActivity_nativeGenerate(JNIEnv *env, jobject, jstring j
     // A simple Russian instruction wrapper; later versions can add chat templates/history.
     std::string prompt = "Ты — HomelAI, локальный помощник. Отвечай по-русски, ясно и по делу.\n"
                          "Пользователь: " + user_text + "\nHomelAI:";
-    const int32_t max_tokens = 2048;
+    const int32_t max_tokens = std::clamp((int32_t)requested_tokens, 32, 512);
     std::vector<llama_token> tokens(std::max<size_t>(prompt.size() + 16, 256));
     int32_t n_prompt = llama_tokenize(
         g_vocab, prompt.c_str(), (int32_t)prompt.size(),
