@@ -176,7 +176,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadNativeModel(file: File): String {
-        synchronized(nativeLock) {
+        return synchronized(nativeLock) {
             nativeLoading = true
             try {
                 if (!nativeLibraryLoaded) {
