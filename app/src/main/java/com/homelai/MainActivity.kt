@@ -28,10 +28,42 @@ class MainActivity : Activity() {
     private lateinit var backButton: Button
     private val pickModelRequest = 701
     private val prefs by lazy { getSharedPreferences("homelai", MODE_PRIVATE) }
+    @Volatile private var nativeReady = false
+    private val nativeLock = Any()
+
+    private external fun nativeLoadModel(path: String): String
+    private external fun nativeGenerate(prompt: String): String
+    private external fun nativeUnloadModel()
+
+    companion object {
+        private var nativeLibraryLoaded = false
+        init {
+            try {
+                System.loadLibrary("homelai")
+                nativeLibraryLoaded = true
+            } catch (_: UnsatisfiedLinkError) {
+                nativeLibraryLoaded = false
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildApp()
+        val savedModel = prefs.getString("active_model", "") ?: ""
+        if (savedModel.isNotBlank()) {
+            Thread {
+                val file = File(modelsDir(), savedModel)
+                if (file.exists()) {
+                    val result = loadNativeModel(file)
+                    runOnUiThread {
+                        appWeb.evaluateJavascript(
+                            "window.onModelsChanged && window.onModelsChanged('${jsEscape(result)}')", null
+                        )
+                    }
+                }
+            }.start()
+        }
     }
 
     private fun buildApp() {
@@ -136,6 +168,29 @@ class MainActivity : Activity() {
         appWeb.visibility = View.VISIBLE
     }
 
+    private fun loadNativeModel(file: File): String {
+        synchronized(nativeLock) {
+            if (!nativeLibraryLoaded) {
+                nativeReady = false
+                return "Нативный движок не загрузился. Проверь сборку APK с NDK."
+            }
+            return try {
+                if (nativeReady) nativeUnloadModel()
+                nativeReady = false
+                val result = nativeLoadModel(file.absolutePath)
+                if (result.startsWith("OK:")) {
+                    nativeReady = true
+                    "Модель загружена в память: ${file.name}"
+                } else {
+                    "Не удалось загрузить модель: $result"
+                }
+            } catch (e: Exception) {
+                nativeReady = false
+                "Ошибка llama.cpp: ${e.message ?: "неизвестно"}"
+            }
+        }
+    }
+
     private fun modelsDir(): File = File(filesDir, "models").apply { mkdirs() }
 
     private fun modelFiles(): List<File> =
@@ -175,7 +230,12 @@ class MainActivity : Activity() {
                     dest.outputStream().use { output -> input.copyTo(output) }
                 }
                 prefs.edit().putString("active_model", dest.name).apply()
-                runOnUiThread { appWeb.evaluateJavascript("window.onModelsChanged && window.onModelsChanged('Модель импортирована: ${jsEscape(dest.name)}')", null) }
+                val loadResult = loadNativeModel(dest)
+                runOnUiThread {
+                    appWeb.evaluateJavascript(
+                        "window.onModelsChanged && window.onModelsChanged('${jsEscape("Модель импортирована. $loadResult")}')", null
+                    )
+                }
             } catch (e: Exception) {
                 runOnUiThread { appWeb.evaluateJavascript("window.onModelsChanged && window.onModelsChanged('Ошибка: ${jsEscape(e.message ?: "импорт")}')", null) }
             }
@@ -213,7 +273,12 @@ class MainActivity : Activity() {
                 val dest = File(modelsDir(), fileName.replace(Regex("[^A-Za-z0-9._()-]"), "_"))
                 conn.inputStream.use { input -> dest.outputStream().use { output -> input.copyTo(output) } }
                 prefs.edit().putString("active_model", dest.name).apply()
-                runOnUiThread { appWeb.evaluateJavascript("window.onModelsChanged && window.onModelsChanged('Загрузка завершена: ${jsEscape(dest.name)}')", null) }
+                val loadResult = loadNativeModel(dest)
+                runOnUiThread {
+                    appWeb.evaluateJavascript(
+                        "window.onModelsChanged && window.onModelsChanged('${jsEscape("Загрузка завершена. $loadResult")}')", null
+                    )
+                }
             } catch (e: Exception) {
                 runOnUiThread { appWeb.evaluateJavascript("window.onModelsChanged && window.onModelsChanged('Ошибка загрузки: ${jsEscape(e.message ?: "неизвестно")}')", null) }
             } finally { conn?.disconnect() }
@@ -229,10 +294,19 @@ class MainActivity : Activity() {
             val clean = text.trim().take(4000)
             if (clean.isEmpty()) return "Напиши сообщение."
             val active = prefs.getString("active_model", "") ?: ""
-            return if (active.isNotBlank()) {
-                "Файл модели выбран: $active. В этой сборке менеджер GGUF уже работает, но инференс-движок llama.cpp ещё не встроен, поэтому модель пока не генерирует ответы. AI Paint использует встроенный генератор рисунков."
-            } else {
-                "HomelAI 0.6: локальная модель ещё не выбрана. Открой вкладку «Модели», импортируй GGUF. Важно: сам движок генерации текста в этой сборке пока не подключён."
+            if (active.isBlank()) return "Сначала открой «Модели» и выбери GGUF-файл."
+            val file = File(modelsDir(), active)
+            if (!file.exists()) return "Файл модели не найден. Выбери модель заново."
+            synchronized(nativeLock) {
+                if (!nativeReady) {
+                    val loadResult = loadNativeModel(file)
+                    if (!nativeReady) return loadResult
+                }
+                return try {
+                    nativeGenerate(clean).ifBlank { "Модель не вернула ответ. Попробуй ещё раз." }
+                } catch (e: Exception) {
+                    "Ошибка генерации: ${e.message ?: "неизвестно"}"
+                }
             }
         }
         @JavascriptInterface fun chooseModel() { runOnUiThread { chooseModelFile() } }
@@ -241,13 +315,19 @@ class MainActivity : Activity() {
             val file = File(modelsDir(), name)
             if (!file.exists() || file.extension.lowercase() != "gguf") return "Файл не найден."
             prefs.edit().putString("active_model", file.name).apply()
-            return "Выбрана модель: ${file.name}. Для ответов чата ещё требуется llama.cpp."
+            return loadNativeModel(file)
         }
         @JavascriptInterface fun deleteModel(name: String): String {
             val file = File(modelsDir(), name)
             if (!file.exists()) return "Файл не найден."
             val deleted = file.delete()
-            if (prefs.getString("active_model", "") == name) prefs.edit().remove("active_model").apply()
+            if (prefs.getString("active_model", "") == name) {
+                synchronized(nativeLock) {
+                    if (nativeReady && nativeLibraryLoaded) nativeUnloadModel()
+                    nativeReady = false
+                    prefs.edit().remove("active_model").apply()
+                }
+            }
             return if (deleted) "Удалена: $name" else "Не удалось удалить файл."
         }
         @JavascriptInterface fun downloadModel(url: String) { runOnUiThread { downloadModel(url) } }
