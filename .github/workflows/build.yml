@@ -28,6 +28,9 @@ jobs:
             ndk;27.2.12479018
             cmake;3.22.1
 
+      - name: Verify Gradle installation
+        run: gradle --version
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
